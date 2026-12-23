@@ -14,12 +14,15 @@ venv/
 
 # Node / Next.js
 node_modules/
-frontend/.next/
-frontend/out/
-frontend/tsconfig.tsbuildinfo
-frontend/playwright-report/
-frontend/test-results/
+.next/
+out/
+tsconfig.tsbuildinfo
+playwright-report/
+test-results/
 .vercel/
+
+# Local runtime persistence
+.data/
 
 # OS / Editor
 .DS_Store
