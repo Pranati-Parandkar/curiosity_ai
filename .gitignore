@@ -1,7 +1,8 @@
 # Environment
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+!backend/.env.example
 
 # Python
 __pycache__/
@@ -10,6 +11,8 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
 *.egg-info/
 
 # Node / Next.js
@@ -17,10 +20,14 @@ node_modules/
 .next/
 .next-dev/
 out/
+next-env.d.ts
 tsconfig.tsbuildinfo
+coverage/
 playwright-report/
 test-results/
 .vercel/
+*.log
+npm-debug.log*
 
 # Local runtime persistence
 .data/
@@ -28,3 +35,5 @@ test-results/
 # OS / Editor
 .DS_Store
 Thumbs.db
+.vscode/
+.idea/

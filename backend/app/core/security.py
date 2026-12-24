@@ -68,7 +68,30 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, stored_hash: str) -> bool:
-    if not stored_hash or ":" not in stored_hash:
+    if not stored_hash:
+        return False
+    if stored_hash.startswith("pbkdf2_sha256$"):
+        parts = stored_hash.split("$")
+        if len(parts) != 4:
+            return False
+        try:
+            iterations = int(parts[1])
+            salt_str = parts[2]
+            expected = bytes.fromhex(parts[3])
+        except ValueError:
+            return False
+        if iterations < 10_000 or not salt_str or not expected:
+            return False
+        derived = hashlib.pbkdf2_hmac(
+            "sha256",
+            password.encode("utf-8"),
+            salt_str.encode("utf-8"),
+            iterations,
+            dklen=len(expected),
+        )
+        return hmac.compare_digest(derived, expected)
+
+    if ":" not in stored_hash:
         return False
     parts = stored_hash.split(":", 1)
     if len(parts) != 2:

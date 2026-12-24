@@ -22,7 +22,7 @@ from typing import Any
 
 from pymongo import ASCENDING, DESCENDING, MongoClient
 from pymongo.database import Database
-from pymongo.errors import PyMongoError
+from pymongo.errors import OperationFailure, PyMongoError
 
 from app.config import Settings
 from app.core.taxonomy import CONCEPT_TAXONOMY
@@ -106,95 +106,119 @@ class MongoManager:
             )
         return self._db
 
+    def _safe_create_index(self, collection_name: str, keys: list[tuple[str, int]], **kwargs: Any) -> None:
+        try:
+            self.db[collection_name].create_index(keys, **kwargs)
+        except OperationFailure as exc:
+            # Atlas may already have an equivalent index under a different name
+            if exc.code in {85, 86}:
+                logger.warning(
+                    "Skipping index %s on %s due to existing equivalent index: %s",
+                    kwargs.get("name"),
+                    collection_name,
+                    exc.details,
+                )
+                return
+            raise
+
     def ensure_indexes(self) -> None:
-        db = self.db
         # users
-        db["users"].create_index([("user_id", ASCENDING)], unique=True, name="uq_users_user_id")
-        db["users"].create_index(
+        self._safe_create_index("users", [("user_id", ASCENDING)], unique=True, name="uq_users_user_id")
+        self._safe_create_index(
+            "users",
             [("email", ASCENDING)],
             unique=True,
-            sparse=True,
-            name="uq_users_email_sparse",
+            partialFilterExpression={"email": {"$type": "string"}},
+            name="uq_users_email_unique_str",
         )
 
         # sessions (TTL expiry on expires_at)
-        db["sessions"].create_index(
-            [("token_hash", ASCENDING)], unique=True, name="uq_sessions_token_hash"
+        self._safe_create_index(
+            "sessions", [("token_hash", ASCENDING)], unique=True, name="uq_sessions_token_hash"
         )
-        db["sessions"].create_index([("user_id", ASCENDING)], name="idx_sessions_user_id")
-        db["sessions"].create_index(
-            [("expires_at", ASCENDING)], expireAfterSeconds=0, name="ttl_sessions_expires_at"
+        self._safe_create_index("sessions", [("user_id", ASCENDING)], name="idx_sessions_user_id")
+        self._safe_create_index(
+            "sessions", [("expires_at", ASCENDING)], expireAfterSeconds=0, name="ttl_sessions_expires_at"
         )
 
         # user_preferences
-        db["user_preferences"].create_index(
-            [("user_id", ASCENDING)], unique=True, name="uq_preferences_user_id"
+        self._safe_create_index(
+            "user_preferences", [("user_id", ASCENDING)], unique=True, name="uq_preferences_user_id"
         )
 
         # interactions (deduplicated per user + event_id)
-        db["interactions"].create_index(
+        self._safe_create_index(
+            "interactions",
             [("user_id", ASCENDING), ("event_id", ASCENDING)],
             unique=True,
             name="uq_interactions_user_event",
         )
-        db["interactions"].create_index(
+        self._safe_create_index(
+            "interactions",
             [("user_id", ASCENDING), ("created_at", DESCENDING)],
             name="idx_interactions_user_recent",
         )
 
         # interest_profiles
-        db["interest_profiles"].create_index(
-            [("user_id", ASCENDING)], unique=True, name="uq_interest_profiles_user_id"
+        self._safe_create_index(
+            "interest_profiles", [("user_id", ASCENDING)], unique=True, name="uq_interest_profiles_user_id"
         )
 
         # knowledge_carousels
-        db["knowledge_carousels"].create_index(
-            [("carousel_id", ASCENDING)], unique=True, name="uq_carousels_id"
+        self._safe_create_index(
+            "knowledge_carousels", [("carousel_id", ASCENDING)], unique=True, name="uq_carousels_id"
         )
-        db["knowledge_carousels"].create_index(
+        self._safe_create_index(
+            "knowledge_carousels",
             [("user_id", ASCENDING), ("created_at", DESCENDING)],
             name="idx_carousels_user_recent",
         )
 
         # quizzes (authoritative server answer key)
-        db["quizzes"].create_index([("quiz_id", ASCENDING)], unique=True, name="uq_quizzes_id")
-        db["quizzes"].create_index(
+        self._safe_create_index("quizzes", [("quiz_id", ASCENDING)], unique=True, name="uq_quizzes_id")
+        self._safe_create_index(
+            "quizzes",
             [("user_id", ASCENDING), ("created_at", DESCENDING)],
             name="idx_quizzes_user_recent",
         )
 
         # quiz_attempts (idempotent per user + submission_id)
-        db["quiz_attempts"].create_index(
+        self._safe_create_index(
+            "quiz_attempts",
             [("user_id", ASCENDING), ("submission_id", ASCENDING)],
             unique=True,
             name="uq_quiz_attempts_user_submission",
         )
-        db["quiz_attempts"].create_index(
+        self._safe_create_index(
+            "quiz_attempts",
             [("user_id", ASCENDING), ("completed_at", DESCENDING)],
             name="idx_quiz_attempts_user_recent",
         )
 
         # coin_transactions (atomic once-per-question enforcement!)
-        db["coin_transactions"].create_index(
+        self._safe_create_index(
+            "coin_transactions",
             [("user_id", ASCENDING), ("question_key", ASCENDING)],
             unique=True,
             name="uq_coin_tx_user_question",
         )
-        db["coin_transactions"].create_index(
+        self._safe_create_index(
+            "coin_transactions",
             [("user_id", ASCENDING), ("created_at", DESCENDING)],
             name="idx_coin_tx_user_recent",
         )
 
         # user_characters (holds coin balance, lifetime coins, unlocked & selected companion)
-        db["user_characters"].create_index(
-            [("user_id", ASCENDING)], unique=True, name="uq_user_characters_user_id"
+        self._safe_create_index(
+            "user_characters", [("user_id", ASCENDING)], unique=True, name="uq_user_characters_user_id"
         )
 
         # concept_catalog (used by Recommendation Agent & optional Atlas Vector Search)
-        db["concept_catalog"].create_index(
-            [("concept_id", ASCENDING)], unique=True, name="uq_concept_catalog_id"
+        self._safe_create_index(
+            "concept_catalog", [("concept_id", ASCENDING)], unique=True, name="uq_concept_catalog_id"
         )
-        db["concept_catalog"].create_index(
+        self._safe_create_index(
+            "concept_catalog",
             [("subject", ASCENDING), ("difficulty", ASCENDING)],
             name="idx_concept_catalog_subject_diff",
         )

@@ -107,7 +107,7 @@ export async function maybeProxyToPythonBackend(
       headers,
       body,
       redirect: "manual",
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(55_000),
     });
 
     const responseBody = await upstream.arrayBuffer();
