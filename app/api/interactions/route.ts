@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { maybeProxyToPythonBackend } from "@/lib/server/python-proxy";
 import { applyEventsToProfile, type RawInteractionInput } from "@/lib/server/ml";
 import { getOptionalSessionUserId, issueSessionCookie, newAnonymousUserId } from "@/lib/server/session";
 import {
@@ -9,6 +10,9 @@ import {
 } from "@/lib/server/store";
 
 export async function POST(request: NextRequest) {
+  const proxied = await maybeProxyToPythonBackend(request);
+  if (proxied) return proxied;
+
   const existingUserId = getOptionalSessionUserId(request);
   const userId = existingUserId || newAnonymousUserId();
   upsertUser(userId);

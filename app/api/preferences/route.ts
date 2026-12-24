@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { maybeProxyToPythonBackend } from "@/lib/server/python-proxy";
 import { getOptionalSessionUserId, issueSessionCookie, newAnonymousUserId } from "@/lib/server/session";
 import { getOrCreatePreferences, getStore, upsertUser } from "@/lib/server/store";
 
@@ -7,6 +8,9 @@ function normalizeInterest(value: string): string {
 }
 
 export async function GET(request: NextRequest) {
+  const proxied = await maybeProxyToPythonBackend(request);
+  if (proxied) return proxied;
+
   const existingUserId = getOptionalSessionUserId(request);
   const userId = existingUserId || newAnonymousUserId();
   upsertUser(userId);
@@ -20,6 +24,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
+  const proxied = await maybeProxyToPythonBackend(request);
+  if (proxied) return proxied;
+
   const existingUserId = getOptionalSessionUserId(request);
   const userId = existingUserId || newAnonymousUserId();
   upsertUser(userId);

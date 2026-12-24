@@ -10,7 +10,6 @@ import {
   Maximize2,
   Minimize2,
   SlidersHorizontal,
-  User,
 } from "lucide-react";
 import { initSession, type SessionAccountResult } from "@/lib/api";
 import { useAppStore } from "@/stores/useAppStore";
@@ -20,6 +19,7 @@ import { CuriosityMark } from "@/components/ui/CuriosityBrand";
 import { LoadingScreen } from "@/components/ui/LoadingScreen";
 import { OnboardingGate } from "@/components/ui/OnboardingGate";
 import { CoinIndicator } from "@/components/rewards/CoinIndicator";
+import { CompanionMascot } from "@/components/characters/CompanionMascot";
 import { UnlockCelebrationModal } from "@/components/characters/UnlockCelebrationModal";
 
 let _sessionInitPromise: Promise<SessionAccountResult> | null = null;
@@ -31,8 +31,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const displayName = useAppStore((s) => s.displayName);
   const setSession = useAppStore((s) => s.setSession);
+  const rewards = useAppStore((s) => s.rewards);
   const pendingUnlocks = useAppStore((s) => s.pendingUnlocks);
   const dismissUnlock = useAppStore((s) => s.dismissUnlock);
+  const activeCharacterId = rewards?.selected_character_id || "curio";
   const [sessionError, setSessionError] = useState<string | null>(null);
   const { isFullscreen, revealExit, flashExitControl, toggleFullscreen, exitFullscreen } =
     useFullscreen();
@@ -223,9 +225,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {isAuthenticated ? (
               <Link
                 href="/personalize"
-                className="inline-flex items-center gap-2 rounded-control border border-[#292735]/10 bg-[#E9E1F8]/70 px-3.5 py-1.5 text-xs font-medium text-[#292735] whitespace-nowrap shrink-0 transition-colors hover:bg-[#E9E1F8]"
+                className="inline-flex items-center gap-1.5 rounded-control border border-[#292735]/10 bg-[#E9E1F8]/70 py-1 pl-1.5 pr-3 text-xs font-medium text-[#292735] whitespace-nowrap shrink-0 transition-colors hover:bg-[#E9E1F8]"
               >
-                <User className="h-3.5 w-3.5 text-[#6D59A2]" />
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#FFFDF9]/95 ring-1 ring-[#292735]/10">
+                  <CompanionMascot
+                    characterId={activeCharacterId}
+                    expression="happy"
+                    size={22}
+                    animated={false}
+                  />
+                </span>
                 <span className="max-w-[110px] truncate">{displayName || t.nav.account}</span>
               </Link>
             ) : (

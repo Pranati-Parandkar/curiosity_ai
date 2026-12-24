@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { maybeProxyToPythonBackend } from "@/lib/server/python-proxy";
 import {
   getOptionalSessionUserId,
   issueSessionCookie,
@@ -8,6 +9,9 @@ import { getUserQuizHistory, upsertUser } from "@/lib/server/store";
 import { QuizHistorySummarySchema } from "@/schemas/content";
 
 export async function GET(request: NextRequest) {
+  const proxied = await maybeProxyToPythonBackend(request);
+  if (proxied) return proxied;
+
   const existingUserId = getOptionalSessionUserId(request);
   const userId = existingUserId || newAnonymousUserId();
   upsertUser(userId);

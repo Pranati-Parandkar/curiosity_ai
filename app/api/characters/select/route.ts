@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { maybeProxyToPythonBackend } from "@/lib/server/python-proxy";
 import { selectCharacterForUser } from "@/lib/server/rewards";
 import {
   getOptionalSessionUserId,
@@ -9,6 +10,9 @@ import { upsertUser } from "@/lib/server/store";
 import { CharacterIdSchema } from "@/schemas/content";
 
 export async function POST(request: NextRequest) {
+  const proxied = await maybeProxyToPythonBackend(request);
+  if (proxied) return proxied;
+
   const existingUserId = getOptionalSessionUserId(request);
   const userId = existingUserId || newAnonymousUserId();
   upsertUser(userId);

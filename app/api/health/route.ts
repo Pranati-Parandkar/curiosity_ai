@@ -1,6 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { maybeProxyToPythonBackend } from "@/lib/server/python-proxy";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const proxied = await maybeProxyToPythonBackend(request);
+  if (proxied) return proxied;
+
   return NextResponse.json({
     status: "ok",
     database: "connected",

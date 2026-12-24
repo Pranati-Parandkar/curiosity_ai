@@ -485,7 +485,12 @@ export function CompanionMascot({
         } ${className}`}
         style={{ width: size, height: size }}
       >
-        <CurioMascot expression={expression} size={size} label={resolvedLabel} />
+        <CurioMascot
+          expression={expression}
+          size={size}
+          label={resolvedLabel}
+          animated={animated}
+        />
       </div>
     );
   }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { maybeProxyToPythonBackend } from "@/lib/server/python-proxy";
 import { issueSessionCookie, verifyPassword } from "@/lib/server/session";
 import { buildRewardsSummary } from "@/lib/server/rewards";
 import { getOrCreatePreferences, getStore, upsertUser } from "@/lib/server/store";
@@ -6,6 +7,9 @@ import { getOrCreatePreferences, getStore, upsertUser } from "@/lib/server/store
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 export async function POST(request: NextRequest) {
+  const proxied = await maybeProxyToPythonBackend(request);
+  if (proxied) return proxied;
+
   let body: { email?: string; password?: string } = {};
   try {
     body = (await request.json()) as { email?: string; password?: string };

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { maybeProxyToPythonBackend } from "@/lib/server/python-proxy";
 import {
   getOptionalSessionUserId,
   issueSessionCookie,
@@ -8,6 +9,9 @@ import { buildRewardsSummary } from "@/lib/server/rewards";
 import { getOrCreatePreferences, getStore, upsertUser } from "@/lib/server/store";
 
 export async function POST(request: NextRequest) {
+  const proxied = await maybeProxyToPythonBackend(request);
+  if (proxied) return proxied;
+
   let body: { initial_interests?: unknown; language?: unknown } = {};
   try {
     const text = await request.text();

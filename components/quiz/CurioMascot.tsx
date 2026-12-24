@@ -14,6 +14,7 @@ interface CurioMascotProps {
   size?: number;
   className?: string;
   label?: string;
+  animated?: boolean;
 }
 
 export function CurioMascot({
@@ -21,6 +22,7 @@ export function CurioMascot({
   size = 128,
   className = "",
   label = "Curio the panda",
+  animated = true,
 }: CurioMascotProps) {
   const uid = useId().replace(/:/g, "");
   const isTiltedLeft = expression === "thinking" || expression === "confused";
@@ -43,7 +45,7 @@ export function CurioMascot({
   return (
     <div
       className={`relative inline-flex shrink-0 items-center justify-center select-none ${
-        isCheering ? "animate-curio-cheer" : "animate-curio-float"
+        animated ? (isCheering ? "animate-curio-cheer" : "animate-curio-float") : ""
       } ${className}`}
       style={{ width: size, height: size }}
       role="img"

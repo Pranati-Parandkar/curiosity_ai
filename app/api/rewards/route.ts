@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { maybeProxyToPythonBackend } from "@/lib/server/python-proxy";
 import { buildRewardsSummary } from "@/lib/server/rewards";
 import {
   getOptionalSessionUserId,
@@ -8,6 +9,9 @@ import {
 import { upsertUser } from "@/lib/server/store";
 
 export async function GET(request: NextRequest) {
+  const proxied = await maybeProxyToPythonBackend(request);
+  if (proxied) return proxied;
+
   const existingUserId = getOptionalSessionUserId(request);
   const userId = existingUserId || newAnonymousUserId();
   upsertUser(userId);

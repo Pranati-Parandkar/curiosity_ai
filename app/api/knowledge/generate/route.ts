@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { maybeProxyToPythonBackend } from "@/lib/server/python-proxy";
 import { generateCarouselForTopic } from "@/lib/server/content-generator";
 import {
   KnowledgeNotFoundError,
@@ -18,6 +19,9 @@ import {
 } from "@/lib/server/store";
 
 export async function POST(request: NextRequest) {
+  const proxied = await maybeProxyToPythonBackend(request);
+  if (proxied) return proxied;
+
   let body: { topic?: string } = {};
   try {
     body = (await request.json()) as { topic?: string };

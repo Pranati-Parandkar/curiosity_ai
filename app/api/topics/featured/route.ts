@@ -327,6 +327,10 @@ function cryptoShuffle<T>(arr: T[]): T[] {
 }
 
 export async function GET(request: NextRequest) {
+  const { maybeProxyToPythonBackend } = await import("@/lib/server/python-proxy");
+  const proxied = await maybeProxyToPythonBackend(request);
+  if (proxied) return proxied;
+
   const existingUserId = getOptionalSessionUserId(request);
   const userId = existingUserId || newAnonymousUserId();
   upsertUser(userId);

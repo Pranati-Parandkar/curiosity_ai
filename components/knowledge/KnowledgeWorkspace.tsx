@@ -24,7 +24,7 @@ import { DynamicSlideRenderer } from "@/components/renderer/DynamicSlideRenderer
 import { CurioQuizModal } from "@/components/quiz/CurioQuizModal";
 import { QuizTransitionCard } from "@/components/quiz/QuizTransitionCard";
 import { TopicCardIllustration } from "@/components/home/TopicCardIllustrations";
-import { TopicStudioIllustration } from "@/components/ui/CuriosityBrand";
+import { CompanionMascot } from "@/components/characters/CompanionMascot";
 import { Button, ProgressBar, SurfaceCard } from "@/components/ui/DesignPrimitives";
 
 function makeKnowledgeEventId(): string {
@@ -103,6 +103,8 @@ export function KnowledgeWorkspace({ mode = "knowledge" }: { mode?: "knowledge" 
   const completedQuizzes = useAppStore((s) => s.completedQuizzes);
   const dismissQuizPrompt = useAppStore((s) => s.dismissQuizPrompt);
   const markQuizCompleted = useAppStore((s) => s.markQuizCompleted);
+  const rewards = useAppStore((s) => s.rewards);
+  const activeCharacterId = rewards?.selected_character_id || "curio";
 
   const trackingEnabled = preferences?.personalization_enabled ?? true;
   const activeLang = preferences?.language || "en";
@@ -816,8 +818,8 @@ export function KnowledgeWorkspace({ mode = "knowledge" }: { mode?: "knowledge" 
     <div className="h-full w-full overflow-y-auto scroll-centered bg-[#FAF8F3] px-5 py-8 sm:px-8 sm:py-12">
       <div className="mx-auto max-w-3xl space-y-8 pb-8">
         <SurfaceCard className="p-6 sm:p-9 space-y-6">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <header className="space-y-2.5">
+          <div className="relative flex items-start justify-between gap-3 sm:items-center sm:gap-5">
+            <header className="min-w-0 flex-1 space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-medium text-[#4D7D65]">
                 <span className="h-2 w-2 rounded-sm bg-[#6C9B83]" aria-hidden="true" />
                 <span>{t.knowledge.studioLabel}</span>
@@ -829,9 +831,26 @@ export function KnowledgeWorkspace({ mode = "knowledge" }: { mode?: "knowledge" 
                 {t.knowledge.subtitle}
               </p>
             </header>
-            <div className="hidden sm:block">
-              <TopicStudioIllustration />
-            </div>
+            <Link
+              href="/characters"
+              aria-label="View companion collection"
+              className="shrink-0 -mt-1 -mr-1 sm:mt-0 sm:mr-0 rounded-2xl transition-transform duration-150 hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8875B9]"
+            >
+              <span className="sm:hidden">
+                <CompanionMascot
+                  characterId={activeCharacterId}
+                  expression="thinking"
+                  size={74}
+                />
+              </span>
+              <span className="hidden sm:inline-flex">
+                <CompanionMascot
+                  characterId={activeCharacterId}
+                  expression="thinking"
+                  size={112}
+                />
+              </span>
+            </Link>
           </div>
 
           <div ref={searchWrapRef} className="relative">

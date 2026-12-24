@@ -306,17 +306,39 @@ export function PersonalizeView() {
   return (
     <div className="scroll-centered h-full w-full overflow-y-auto bg-[#FAF8F3] px-5 py-8 sm:px-8 sm:py-10">
       <div className="mx-auto max-w-4xl space-y-7 pb-10">
-        <header className="space-y-2 border-b border-[#292735]/10 pb-5">
-          <div className="flex items-center gap-2 text-xs font-medium text-[#6D59A2]">
-            <span className="h-2 w-2 rounded-sm bg-[#8875B9]" aria-hidden="true" />
-            <span>{t.personalize.readingProfile}</span>
+        <header className="flex items-start justify-between gap-4 border-b border-[#292735]/10 pb-5 sm:items-center">
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#6D59A2]">
+              <span className="h-2 w-2 rounded-sm bg-[#8875B9]" aria-hidden="true" />
+              <span>{t.personalize.readingProfile}</span>
+            </div>
+            <h1 className="font-editorial text-3xl sm:text-[2.2rem] font-semibold tracking-tight text-[#292735]">
+              {t.personalize.title}
+            </h1>
+            <p className="text-sm sm:text-base leading-relaxed text-[#625F6E]">
+              {t.personalize.subtitle}
+            </p>
           </div>
-          <h1 className="font-editorial text-3xl sm:text-[2.2rem] font-semibold tracking-tight text-[#292735]">
-            {t.personalize.title}
-          </h1>
-          <p className="text-sm sm:text-base leading-relaxed text-[#625F6E]">
-            {t.personalize.subtitle}
-          </p>
+          <Link
+            href="/characters"
+            aria-label="View companion collection"
+            className="shrink-0 rounded-2xl transition-transform duration-150 hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8875B9]"
+          >
+            <span className="sm:hidden">
+              <CompanionMascot
+                characterId={rewards?.selected_character_id || "curio"}
+                expression="happy"
+                size={68}
+              />
+            </span>
+            <span className="hidden sm:inline-flex">
+              <CompanionMascot
+                characterId={rewards?.selected_character_id || "curio"}
+                expression="happy"
+                size={92}
+              />
+            </span>
+          </Link>
         </header>
 
         {statusMessage ? (
