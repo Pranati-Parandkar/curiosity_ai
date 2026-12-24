@@ -34,12 +34,8 @@ export function CharacterCollectionView() {
   }, [setStoreRewards]);
 
   useEffect(() => {
-    if (!sessionReady && !storeRewards) {
-      void loadRewards();
-      return;
-    }
     void loadRewards();
-  }, [sessionReady, loadRewards, storeRewards]);
+  }, [sessionReady, loadRewards]);
 
   const handleEquip = async (characterId: CharacterId) => {
     setSelectingId(characterId);

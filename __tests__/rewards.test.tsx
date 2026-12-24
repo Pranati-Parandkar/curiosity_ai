@@ -92,6 +92,7 @@ describe("Quiz Rewards & Character Collection Engine", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     for (const id of testUsers.splice(0, testUsers.length)) {
       deleteAllUserData(id);
     }

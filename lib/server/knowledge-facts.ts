@@ -343,8 +343,15 @@ function cleanWikiText(raw: string): string {
   return raw
     .replace(/\[\d+\]/g, "")
     .replace(/\[(?:citation needed|clarification needed|verify|note \d+|better source needed|要出典)\]/gi, "")
-    .replace(/\(\s*[;,\s]*\)/g, "")
+    // Strip empty or pronunciation-only parentheticals like "(; )", "( /.../; )", "(listen)"
+    .replace(/\(\s*(?:listen\s*[,;:]?\s*)?(?:\/[^/]+\/\s*[,;:]?\s*)*[;,:\s—–-]*\)/gi, "")
+    // Clean stray leading/trailing semicolons or commas inside parentheses like "(; DNA)" -> "(DNA)"
+    .replace(/\(\s*[;,:—–-]+\s*([^)]+?)\s*\)/g, "($1)")
+    .replace(/\(\s*([^)]+?)\s*[;,:\s—–-]+\)/g, "($1)")
+    // Normalize bare spacing around punctuation
     .replace(/\s+([,.;:!?।。！？])/g, "$1")
+    // Ensure a space after sentence-ending punctuation followed directly by a capital letter (e.g., "viruses.Whenever")
+    .replace(/([a-z0-9)"’”])([.!?])([A-Z])/g, "$1$2 $3")
     .replace(/\s{2,}/g, " ")
     .trim();
 }
@@ -1843,6 +1850,361 @@ async function resolveCustomInterestSeedTitles(
   return [...fresh, ...fallbackPool].slice(0, maxTitles);
 }
 
+const DANGLING_END_WORDS = new Set([
+  "a",
+  "an",
+  "the",
+  "of",
+  "for",
+  "to",
+  "in",
+  "on",
+  "at",
+  "by",
+  "with",
+  "from",
+  "into",
+  "onto",
+  "upon",
+  "over",
+  "under",
+  "through",
+  "between",
+  "among",
+  "during",
+  "before",
+  "after",
+  "without",
+  "within",
+  "against",
+  "around",
+  "about",
+  "and",
+  "or",
+  "nor",
+  "but",
+  "yet",
+  "as",
+  "than",
+  "that",
+  "which",
+  "who",
+  "whom",
+  "whose",
+  "its",
+  "their",
+  "our",
+  "your",
+  "his",
+  "her",
+  "this",
+  "these",
+  "those",
+  "such",
+  "many",
+  "most",
+  "more",
+  "less",
+  "both",
+  "each",
+  "every",
+  "either",
+  "neither",
+  "is",
+  "are",
+  "was",
+  "were",
+  "be",
+  "been",
+  "being",
+  "has",
+  "have",
+  "had",
+]);
+
+function toBaseEnglishVerb(verb: string): string {
+  const lower = verb.toLowerCase();
+  if (lower === "has") return "have";
+  if (lower === "does") return "do";
+  if (lower === "goes") return "go";
+  if (/[^aeiou]ies$/.test(lower)) return `${lower.slice(0, -3)}y`;
+  if (/(?:ss|sh|ch|zz|x|o)es$/.test(lower)) return lower.slice(0, -2);
+  if (lower.endsWith("s")) return lower.slice(0, -1);
+  return lower;
+}
+
+function trimClauseCleanly(raw: string, maxChars: number): string {
+  const cleaned = raw
+    .replace(/\([^)]*\)/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/^[,;:\s—–-]+/, "")
+    .replace(/[,;:\s—–.!]+$/, "")
+    .trim();
+
+  if (cleaned.length <= maxChars) {
+    return cleaned;
+  }
+
+  // Only trim at genuine clause boundaries — never slice mid-noun-phrase or mid-list
+  const clauses = cleaned.split(/(?<=[^,\s])\s*(?:;|—|–|,\s+(?:which|while|where|although|though|because|including|especially|such as|and thus|making|creating|allowing|causing|leading))\b/i);
+  if (clauses[0] && clauses[0].trim().length >= 28 && clauses[0].trim().length <= maxChars) {
+    return clauses[0].replace(/[,;:\s—–.!]+$/, "").trim();
+  }
+
+  return "";
+}
+
+function isCleanCompletePhrase(text: string): boolean {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length < 4) return false;
+  const last = words[words.length - 1].toLowerCase().replace(/[^a-z']/g, "");
+  if (DANGLING_END_WORDS.has(last)) return false;
+  return true;
+}
+
+function scoreDiscoverFactSentence(sentence: string, lang: SupportedLanguage): number {
+  const len = sentence.length;
+  let score = 0;
+  if (lang === "ja") {
+    if (len >= 28 && len <= 95) score += 2.2;
+    else if (len >= 18 && len <= 130) score += 1.0;
+    if (/[0-9０-９]/.test(sentence)) score += 1.6;
+    if (/(発見|開発|生成|変換|制御|仕組み|理由|最初|最大|最小|唯一|必要|影響)/.test(sentence)) {
+      score += 1.8;
+    }
+    return score;
+  }
+
+  // Strongly prefer crisp, self-contained sentences that fit completely without trimming
+  if (len >= 55 && len <= 132) score += 3.2;
+  else if (len >= 40 && len <= 155) score += 1.8;
+  else if (len < 32) score -= 2.2;
+  else score -= 1.2;
+
+  if (/\b\d+(?:[.,]\d+)?\s*(?:%|percent|billion|million|thousand|years?|km|meters?|degrees?|times)?\b/i.test(sentence)) {
+    score += 1.8;
+  }
+  if (
+    /\b(carries|encodes|stores|produces|converts|enables|creates|forms|controls|regulates|contains|allows|drives|generates|prevents|protects|transmits|measures|shapes|determines|combines|absorbs|emits|transforms|triggers|builds|maintains|processes|governs|powers|directs|releases|captures|reflects|bends|splits|connects|blocks|accelerates|slows|reduces|increases|guides|records|copies|repairs|translates|explains|describes|predicts|operates|functions|evolves|survives|travels|discovered|invented|proposed|developed|coined|built|created|unlike|first|only|largest|smallest|oldest|fastest|highest|lowest|because|through|without)\b/i.test(
+      sentence
+    )
+  ) {
+    score += 2.2;
+  }
+  // Slightly penalize dry opening dictionary sentences when choosing the curiosity hook
+  if (/^\s*[^.]{2,60}\s+(?:is|are)\s+(?:a|an|the)\s+(?:term|branch|field|study|type|kind|form|general|broad)\b/i.test(sentence)) {
+    score -= 1.6;
+  }
+  if (/\b(?:refers to|is defined as|is known as|may refer to)\b/i.test(sentence)) {
+    score -= 1.5;
+  }
+  return score;
+}
+
+function buildDetailedHeadlineFromSentence(
+  sentence: string,
+  title: string,
+  lang: SupportedLanguage
+): string {
+  const cleanTitle = title.replace(/\s*\([^)]*\)\s*/g, "").trim();
+  // Normalize leading pronoun so the heading stands alone clearly
+  let s = sentence
+    .replace(/\([^)]*\)/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (lang === "en") {
+    if (/^(?:It|This)\s+([a-z])/i.test(s) && cleanTitle.length >= 2 && cleanTitle.length <= 42) {
+      s = s.replace(/^(?:It|This)\s+/i, `${cleanTitle} `);
+    }
+
+    // Pattern 1: Singular active mechanism verb -> "How does X <verb> <tail>?"
+    const singularMatch = s.match(
+      /^([^,;:]{2,48}?)\s+(carries|encodes|stores|uses|produces|converts|enables|creates|forms|controls|regulates|contains|allows|drives|generates|prevents|protects|transmits|measures|shapes|determines|combines|absorbs|emits|transforms|triggers|builds|maintains|processes|governs|powers|directs|coordinates|releases|captures|reflects|bends|splits|connects|links|separates|blocks|accelerates|slows|reduces|increases|supports|influences|affects|guides|records|reads|copies|repairs|translates|solves|explains|describes|predicts|operates|works|functions|grows|evolves|survives|spreads|travels|acts as|serves as|depends on|relies on)\s+([^;:.!?]+)[.!?]?$/i
+    );
+    if (singularMatch) {
+      const subj = singularMatch[1].trim();
+      const rawVerb = singularMatch[2].trim();
+      const parts = rawVerb.split(/\s+/);
+      const baseVerb = `${toBaseEnglishVerb(parts[0])}${parts.length > 1 ? ` ${parts.slice(1).join(" ")}` : ""}`;
+      const tail = trimClauseCleanly(singularMatch[3], 108);
+      const subjFormatted =
+        subj === subj.toUpperCase() || /^[A-Z][a-z]+[A-Z]/.test(subj) || cleanTitle.includes(subj)
+          ? subj
+          : subj.charAt(0).toLowerCase() + subj.slice(1);
+      if (tail && isCleanCompletePhrase(tail) && !/^(?:a|an|the|it|this|that)$/i.test(subj)) {
+        const q = `How does ${subjFormatted} ${baseVerb} ${tail}?`;
+        if (q.length >= 34 && q.length <= 140) return q;
+      }
+    }
+
+    // Pattern 2: Plural active mechanism verb -> "How do X <verb> <tail>?"
+    const pluralMatch = s.match(
+      /^([^,;:]{2,48}?)\s+(carry|encode|store|use|produce|convert|enable|create|form|control|regulate|contain|allow|drive|generate|prevent|protect|transmit|measure|shape|determine|combine|absorb|emit|transform|trigger|build|maintain|process|govern|power|direct|coordinate|release|capture|reflect|bend|split|connect|link|separate|block|accelerate|slow|reduce|increase|support|influence|affect|guide|record|read|copy|repair|translate|solve|explain|describe|predict|operate|work|function|grow|evolve|survive|spread|travel|act as|serve as|depend on|rely on)\s+([^;:.!?]+)[.!?]?$/i
+    );
+    if (pluralMatch) {
+      const subj = pluralMatch[1].trim();
+      const verb = pluralMatch[2].trim().toLowerCase();
+      const tail = trimClauseCleanly(pluralMatch[3], 108);
+      const subjFormatted =
+        subj === subj.toUpperCase() || /^[A-Z][a-z]+[A-Z]/.test(subj)
+          ? subj
+          : subj.charAt(0).toLowerCase() + subj.slice(1);
+      if (tail && isCleanCompletePhrase(tail) && !/^(?:they|these|those)$/i.test(subj)) {
+        const q = `How do ${subjFormatted} ${verb} ${tail}?`;
+        if (q.length >= 34 && q.length <= 140) return q;
+      }
+    }
+
+    // Pattern 3: Discovery / origin passive -> "How was X discovered/developed/..."
+    const passiveMatch = s.match(
+      /^([^,;:]{2,48}?)\s+(was|were)\s+(?:first\s+)?(discovered|invented|proposed|developed|created|built|coined|described|introduced|founded|formulated|observed|designed|used|named)\s+([^;:.!?]+)[.!?]?$/i
+    );
+    if (passiveMatch) {
+      const subj = passiveMatch[1].trim();
+      const aux = passiveMatch[2].toLowerCase();
+      const participle = passiveMatch[3].toLowerCase();
+      const tail = trimClauseCleanly(passiveMatch[4], 104);
+      const subjFormatted =
+        subj === subj.toUpperCase() || cleanTitle.includes(subj)
+          ? subj
+          : subj.charAt(0).toLowerCase() + subj.slice(1);
+      if (tail && isCleanCompletePhrase(tail) && !/^(?:it|this|they|these)$/i.test(subj)) {
+        const q = `How ${aux} ${subjFormatted} ${participle} ${tail}?`;
+        if (q.length >= 32 && q.length <= 140) return q;
+      }
+    }
+
+    // Fallback: keep the complete factual sentence (or trim ONLY at a clean clause boundary)
+    const complete = trimClauseCleanly(s, 148);
+    if (complete && complete.length >= 28 && isCleanCompletePhrase(complete)) {
+      return complete.endsWith("?") ? complete : `${complete}.`;
+    }
+    if (s.length <= 165) {
+      const cleanFull = s.replace(/[,;:\s—–]+$/, "");
+      return /[.!?]$/.test(cleanFull) ? cleanFull : `${cleanFull}.`;
+    }
+    return `Why is ${cleanTitle} one of the most revealing ideas in its field?`;
+  }
+
+  // Non-English: keep the sharpest complete factual sentence cleanly trimmed at a clause boundary
+  if (lang === "ja") {
+    const cleanJa = s.replace(/\s+/g, "").replace(/[。]+$/, "");
+    if (cleanJa.length <= 72) return `${cleanJa}。`;
+    const cut = cleanJa.slice(0, 70);
+    const commaIdx = Math.max(cut.lastIndexOf("、"), cut.lastIndexOf("・"));
+    return `${(commaIdx > 32 ? cut.slice(0, commaIdx) : cut).replace(/[、・]+$/, "")}。`;
+  }
+
+  const trimmed = trimClauseCleanly(s, 145);
+  if (trimmed && trimmed.length >= 26) {
+    if (lang === "hi") return trimmed.endsWith("।") || trimmed.endsWith("?") ? trimmed : `${trimmed}।`;
+    return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+  }
+  const cleanFull = s.replace(/[,;:\s—–]+$/, "");
+  if (lang === "hi") return cleanFull.endsWith("।") || cleanFull.endsWith("?") ? cleanFull : `${cleanFull}।`;
+  return /[.!?]$/.test(cleanFull) ? cleanFull : `${cleanFull}.`;
+}
+
+function buildDetailedDiscoverCopy(
+  title: string,
+  extract: string,
+  lang: SupportedLanguage
+): { heading: string; body: string } | null {
+  const sentences = splitFactualSentences(extract, lang);
+  if (sentences.length === 0) return null;
+
+  // Score sentences to pick the most vivid, detailed fact for the heading
+  const ranked = sentences
+    .map((text, index) => ({ text, index, score: scoreDiscoverFactSentence(text, lang) }))
+    .sort((a, b) => b.score - a.score);
+
+  let hookPick = ranked[0];
+  // Avoid picking sentence 0 when sentence 1+ is similarly rich, so the definition naturally sits in the body
+  if (hookPick.index === 0 && ranked.length > 1) {
+    const nonZero = ranked.find((item) => item.index > 0 && item.score >= 1.2);
+    if (nonZero) hookPick = nonZero;
+  }
+
+  const heading = buildDetailedHeadlineFromSentence(hookPick.text, title, lang);
+  if (!heading || heading.trim().length < 22) return null;
+
+  // Build crisp, fact-rich body from the remaining distinct sentences
+  const remaining = sentences.filter((_, idx) => idx !== hookPick.index);
+  const joiner = lang === "ja" ? "" : " ";
+  const maxBodyChars = lang === "ja" ? 175 : 340;
+  let body = "";
+
+  if (remaining.length > 0) {
+    const bodyCandidates = remaining.slice(0, 3);
+    let acc = "";
+    for (const s of bodyCandidates) {
+      const next = acc ? `${acc}${joiner}${s}` : s;
+      if (acc && next.length > maxBodyChars) break;
+      acc = next;
+      if (acc.length >= (lang === "ja" ? 105 : 220)) break;
+    }
+    body = trimToConcise(acc || remaining[0], maxBodyChars);
+  } else {
+    // Single-sentence intro: avoid verbatim duplication by giving the full sentence as body
+    body = trimToConcise(sentences[0], maxBodyChars);
+  }
+
+  if (body.length < (lang === "ja" ? 28 : 45)) return null;
+  return { heading, body };
+}
+
+async function fetchConnectedConceptsForTitle(
+  title: string,
+  subject: string,
+  contextText: string,
+  lang: SupportedLanguage
+): Promise<string[]> {
+  try {
+    const data = await wikipediaGetJson(
+      {
+        action: "query",
+        prop: "links",
+        plnamespace: "0",
+        pllimit: "100",
+        redirects: "1",
+        titles: title,
+      },
+      lang
+    );
+    const pagesObj = (data.query as { pages?: Record<string, Record<string, unknown>> })?.pages;
+    const firstPage = pagesObj ? Object.values(pagesObj)[0] : undefined;
+    const links = (firstPage?.links as Array<{ title?: string }> | undefined) || [];
+    const titleLower = title.toLowerCase();
+    const subjectLower = subject.toLowerCase();
+    const contextLower = contextText.toLowerCase();
+
+    const filtered = links
+      .map((l) => String(l.title || "").trim())
+      .filter((t) => {
+        if (!t || t.length < 3 || t.length > 28) return false;
+        const low = t.toLowerCase();
+        if (low === titleLower || low === subjectLower) return false;
+        if (/^\d+$/.test(t) || /^(list of|index of|outline of|glossary of|category:|portal:|help:|file:)/i.test(t)) {
+          return false;
+        }
+        if (/\b(disambiguation|identifier|isbn|doi|issn|pmid|arxiv|oclc|lccn|s2cid)\b/i.test(low)) {
+          return false;
+        }
+        if (/\([^)]*\)/.test(t)) return false;
+        return true;
+      });
+
+    // Strongly prefer links actually mentioned in the card's facts over alphabetical A-links
+    const inContext = filtered.filter((t) => contextLower.includes(t.toLowerCase()));
+    const rest = filtered.filter((t) => !contextLower.includes(t.toLowerCase()));
+    const picked = [...secureShuffle(inContext), ...secureShuffle(rest)];
+    return picked.slice(0, 3);
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchDiscoverCardsFromWikipedia(params: {
   language: string;
   limit: number;
@@ -1909,7 +2271,13 @@ export async function fetchDiscoverCardsFromWikipedia(params: {
     .sort((a, b) => b.score - a.score)
     .map((item) => item.seed);
 
-  const cards: DiscoverCard[] = [];
+  const rawSelected: Array<{
+    title: string;
+    heading: string;
+    body: string;
+    subject: string;
+    paletteIndex: number;
+  }> = [];
   const seenTitles = new Set<string>();
 
   const hydrateFromSeeds = async (
@@ -1918,7 +2286,7 @@ export async function fetchDiscoverCardsFromWikipedia(params: {
     preserveOrder: boolean
   ) => {
     const batchSize = Math.max(maxCards * 2, 8);
-    for (let offset = 0; offset < seeds.length && cards.length < maxCards; offset += batchSize) {
+    for (let offset = 0; offset < seeds.length && rawSelected.length < maxCards; offset += batchSize) {
       const targetTitles = seeds.slice(offset, offset + batchSize);
       if (targetTitles.length === 0) break;
 
@@ -1975,67 +2343,37 @@ export async function fetchDiscoverCardsFromWikipedia(params: {
           : secureShuffle(rawPages);
 
         for (const page of orderedPages) {
-          if (cards.length >= maxCards) break;
+          if (rawSelected.length >= maxCards) break;
           if (!page || "missing" in page) continue;
           const title = String(page.title || "").trim();
           const titleKey = title.toLowerCase();
           if (!title || seenTitles.has(titleKey) || isDisambiguationOrListTitle(title)) continue;
           const extract = cleanWikiText(String(page.extract || ""));
-          const minLen = lang === "ja" ? 60 : 90;
+          const minLen = lang === "ja" ? 60 : 95;
           if (extract.length < minLen) continue;
           if (params.avoidHeadings.has(titleKey) && orderedPages.length > maxCards) {
             continue;
           }
-          seenTitles.add(titleKey);
 
-          const sentences = splitFactualSentences(extract, lang);
-          const rawBody =
-            sentences.length > 0
-              ? sentences.slice(0, 2).join(lang === "ja" ? "" : " ")
-              : extract;
-          const body = trimToConcise(rawBody, lang === "ja" ? 160 : 320);
-          if (body.length < 30) continue;
+          const copy = buildDetailedDiscoverCopy(title, extract, lang);
+          if (!copy) continue;
+          if (params.avoidHeadings.has(copy.heading.toLowerCase()) && orderedPages.length > maxCards) {
+            continue;
+          }
+          seenTitles.add(titleKey);
 
           const matchedSeed =
             findSeedForTitle(titleKey) ||
             (preserveOrder ? targetTitles[0] : undefined);
           const subject = matchedSeed?.subject || "General Knowledge";
-          const fp = crypto
-            .createHash("sha256")
-            .update(`${lang}|${title}|${Date.now()}|${crypto.randomBytes(2).toString("hex")}`)
-            .digest("hex")
-            .slice(0, 16);
 
-          const blocks: ContentBlock[] = [
-            { type: "heading", text: title },
-            { type: "paragraph", text: body },
-          ];
-          const words = Math.max(30, title.split(/\s+/).length + body.split(/\s+/).length);
-          cards.push(
-            DiscoverCardSchema.parse({
-              schema_version: 1,
-              content_id: `cnt_${fp}`,
-              concept_id: `wiki_${lang}_${fp.slice(0, 10)}`,
-              concept: title,
-              subject,
-              difficulty: params.difficulty,
-              language: lang,
-              summary_blurb: body.slice(0, 280),
-              design: {
-                palette: params.resolvePalette(subject, cards.length),
-                composition: "editorial",
-                heading_scale: title.length <= 65 ? "large" : "medium",
-                density: "compact",
-                accent_emphasis: "editorial",
-              },
-              blocks,
-              related_concepts: [subject],
-              word_count: words,
-              estimated_read_seconds: Math.max(30, Math.round((words / 185) * 60)),
-              generation_model: `wikipedia-${lang}-discover`,
-              created_at: new Date().toISOString(),
-            })
-          );
+          rawSelected.push({
+            title,
+            heading: copy.heading,
+            body: copy.body,
+            subject,
+            paletteIndex: rawSelected.length,
+          });
         }
       } catch {
         break;
@@ -2050,9 +2388,55 @@ export async function fetchDiscoverCardsFromWikipedia(params: {
   }
 
   // Fill remaining slots with fresh preset subject Wikipedia cards
-  if (cards.length < params.limit) {
+  if (rawSelected.length < params.limit) {
     await hydrateFromSeeds(presetBoosted, params.limit, false);
   }
+
+  // Fetch genuine connected concepts in parallel for each chosen card
+  const connectedLists = await Promise.all(
+    rawSelected.map((item) =>
+      fetchConnectedConceptsForTitle(item.title, item.subject, `${item.heading} ${item.body}`, lang)
+    )
+  );
+
+  const cards: DiscoverCard[] = rawSelected.map((item, idx) => {
+    const fp = crypto
+      .createHash("sha256")
+      .update(`${lang}|${item.title}|${item.heading}|${Date.now()}|${crypto.randomBytes(2).toString("hex")}`)
+      .digest("hex")
+      .slice(0, 16);
+
+    const blocks: ContentBlock[] = [
+      { type: "heading", text: item.heading },
+      { type: "paragraph", text: item.body },
+    ];
+    const words = Math.max(30, item.heading.split(/\s+/).length + item.body.split(/\s+/).length);
+    const connected = connectedLists[idx]?.length > 0 ? connectedLists[idx] : [item.subject];
+
+    return DiscoverCardSchema.parse({
+      schema_version: 1,
+      content_id: `cnt_${fp}`,
+      concept_id: `wiki_${lang}_${fp.slice(0, 10)}`,
+      concept: item.heading,
+      subject: item.subject,
+      difficulty: params.difficulty,
+      language: lang,
+      summary_blurb: item.body.slice(0, 280),
+      design: {
+        palette: params.resolvePalette(item.subject, idx),
+        composition: "editorial",
+        heading_scale: item.heading.length <= 85 ? "large" : "medium",
+        density: "compact",
+        accent_emphasis: "editorial",
+      },
+      blocks,
+      related_concepts: connected,
+      word_count: words,
+      estimated_read_seconds: Math.max(30, Math.round((words / 185) * 60)),
+      generation_model: `wikipedia-${lang}-discover`,
+      created_at: new Date().toISOString(),
+    });
+  });
 
   return cards;
 }

@@ -81,7 +81,9 @@ function shortenDiscoverCopy(text: string, maxChars = 340): string {
   const sentences = clean.match(/[^.!?]+[.!?]+(?:\s+|$)/g) || [clean];
   let out = "";
   for (const s of sentences) {
-    const candidate = `${out}${s}`.trim();
+    const piece = s.trim();
+    if (!piece) continue;
+    const candidate = out ? `${out} ${piece}` : piece;
     if (out && candidate.length > maxChars) break;
     out = candidate;
     if (out.length >= 220) break;
@@ -366,7 +368,7 @@ export async function generateDiscoverCards(params: {
     [
       `Generate exactly ${limit} crisp curiosity cards prioritizing the user's interests: ${categories.join(", ")}.`,
       `Target difficulty: ${preferences.complexity}. Language: ${preferences.language}.`,
-      `Each card needs "text" (8-14 word engaging question or hook) and "subtext" (45-65 word crisp, plain-language explanation — short enough to fit comfortably in one mobile screen without scrolling).`,
+      `Each card needs "text" (a detailed, engaging 9-16 word fact-based question or hook — NEVER just a bare topic name like "DNA") and "subtext" (45-65 word vivid, fact-rich explanation — short enough to fit comfortably in one mobile screen without scrolling).`,
       combinedAvoid.length > 0
         ? `Do NOT repeat any of these headings: ${combinedAvoid.join(" | ")}`
         : "",

@@ -360,7 +360,7 @@ describe("Curio Quick Quizzes — validation, generation fallback, and session i
 
   it("walks through single-question flow, hides answers until checked, toggles audio from OFF default, and shows results", async () => {
     const mockQuiz = makeMockQuizPayload();
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = typeof input === "string" ? input : input.toString();
       if (url.includes("/api/quiz/generate")) {
         return new Response(JSON.stringify({ quiz: mockQuiz }), {
@@ -369,7 +369,7 @@ describe("Curio Quick Quizzes — validation, generation fallback, and session i
         });
       }
       if (url.includes("/api/quiz/answer")) {
-        const body = JSON.parse(String((arguments[1] as RequestInit | undefined)?.body || "{}")) as {
+        const body = JSON.parse(String(init?.body || "{}")) as {
           question_id?: string;
           selected_index?: number;
         };
