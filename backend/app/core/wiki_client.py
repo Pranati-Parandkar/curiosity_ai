@@ -94,7 +94,12 @@ async def fetch_wikipedia_facts(
         return None
 
     api_url = f"https://{lang}.wikipedia.org/w/api.php"
-    headers = {"User-Agent": "CuriosityApp/2.0 (Educational Knowledge Engine)"}
+    headers = {
+        "User-Agent": (
+            "CuriosityApp/2.0 (https://github.com/Pranati-Parandkar/curiosity_ai; "
+            "curiosity-app@example.com) httpx/0.27"
+        )
+    }
 
     try:
         async with httpx.AsyncClient(timeout=timeout, headers=headers) as client:

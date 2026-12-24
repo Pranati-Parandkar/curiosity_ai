@@ -37,15 +37,15 @@ _PEDAGOGICAL_ROLES: tuple[str, ...] = (
 )
 
 _SYSTEM_PROMPT = f"""You are Curiosity's editorial knowledge architect.
-Generate a 10-page interactive magazine sequence strictly as JSON matching:
+Generate a deeply informative, richly written 10-page interactive magazine guide strictly as JSON matching:
 {{
   "topic": string,
   "subject": string (concise accurate domain, never invent unrelated biology/science labels for non-science topics),
   "difficulty": "beginner" | "intermediate" | "advanced",
   "pages": [ exactly 10 objects: {{
     "page_index": 0..9,
-    "page_title": string,
-    "pedagogical_role": string,
+    "page_title": string (vivid, specific title),
+    "pedagogical_role": string (follow: hook, core_intuition, mechanism, visual_model, comparison, worked_example, history_context, edge_cases, real_world_impact, synthesis),
     "design": {{
       "palette": "ivory_charcoal" | "ivory_forest" | "deep_teal_mint" | "midnight_navy" | "sage_forest" | "burgundy_cream" | "amber_umber" | "indigo_lavender" | "graphite_cyan",
       "composition": "editorial" | "split_feature" | "comparison_board" | "data_brief" | "chronicle" | "theorem_sheet" | "concept_grid",
@@ -53,10 +53,165 @@ Generate a 10-page interactive magazine sequence strictly as JSON matching:
       "density": "airy" | "balanced" | "compact",
       "accent_emphasis": "restrained" | "editorial" | "vivid"
     }},
-    "blocks": [ 2 to 5 structured blocks using ONLY these types: {", ".join(CONTENT_BLOCK_TYPE_NAMES)} ]
+    "blocks": [ 3 to 5 rich structured blocks ]
   }} ]
 }}
-Write clear, accurate, engaging prose grounded in verified facts."""
+
+EXACT block field schemas (use these EXACT property names — never use "content"):
+- heading: {{"type":"heading","text":"...","eyebrow":"..."}}
+- subheading: {{"type":"subheading","text":"..."}}
+- paragraph: {{"type":"paragraph","text":"..."}}
+- highlight: {{"type":"highlight","label":"...","text":"..."}}
+- metric_callout: {{"type":"metric_callout","value":"...","label":"...","context":"..."}}
+- ordered_list: {{"type":"ordered_list","title":"...","items":["...","..."]}}
+- unordered_list: {{"type":"unordered_list","title":"...","items":["...","..."]}}
+- comparison: {{"type":"comparison","title":"...","columns":[{{"heading":"...","body":"...","points":["..."]}},{{"heading":"...","body":"...","points":["..."]}}]}}
+- example: {{"type":"example","title":"...","body":"...","takeaway":"..."}}
+- timeline: {{"type":"timeline","title":"...","events":[{{"marker":"...","title":"...","detail":"..."}},{{"marker":"...","title":"...","detail":"..."}}]}}
+- equation: {{"type":"equation","latex":"...","caption":"...","variables":[{{"symbol":"...","meaning":"..."}}]}}
+- code: {{"type":"code","language":"...","code":"...","caption":"..."}}
+- table: {{"type":"table","caption":"...","headers":["...","..."],"rows":[["...","..."]]}}
+- process_flow: {{"type":"process_flow","title":"...","steps":[{{"title":"...","detail":"..."}},{{"title":"...","detail":"..."}}]}}
+- grid: {{"type":"grid","columns":2,"items":[{{"title":"...","body":"...","tag":"..."}},{{"title":"...","body":"...","tag":"..."}}]}}
+- summary: {{"type":"summary","title":"...","text":"..."}}
+
+Content quality rules:
+- Write 110 to 170 words of clear, specific, engaging prose PER PAGE (never 1-sentence stubs).
+- Explain the "why" and "how" with concrete analogies, real numbers, worked walkthroughs, and edge cases.
+- Vary block types across pages (include process_flow, comparison, example, timeline, grid, ordered_list, and equation/code/table where appropriate).
+- Every paragraph block should be 2 to 4 substantive sentences."""
+
+
+_VALID_PALETTES = {
+    "ivory_charcoal",
+    "ivory_forest",
+    "deep_teal_mint",
+    "midnight_navy",
+    "sage_forest",
+    "burgundy_cream",
+    "amber_umber",
+    "indigo_lavender",
+    "graphite_cyan",
+}
+_VALID_COMPOSITIONS = {
+    "editorial",
+    "split_feature",
+    "comparison_board",
+    "data_brief",
+    "chronicle",
+    "theorem_sheet",
+    "concept_grid",
+}
+_VALID_HEADING_SCALES = {"display", "large", "medium", "small"}
+_VALID_DENSITIES = {"airy", "balanced", "compact"}
+_VALID_ACCENTS = {"restrained", "editorial", "vivid"}
+
+
+def _normalize_block(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        return None
+    b = dict(raw)
+    btype = str(b.get("type") or "").strip()
+    if not btype or btype not in CONTENT_BLOCK_TYPE_NAMES:
+        return None
+
+    # Accept common LLM alias "content" -> "text" / "body"
+    if btype in {"heading", "subheading", "paragraph", "highlight", "summary"}:
+        if not b.get("text"):
+            alt = b.get("content") or b.get("body") or b.get("value")
+            if isinstance(alt, str) and alt.strip():
+                b["text"] = alt.strip()
+        if btype == "summary" and not str(b.get("title") or "").strip():
+            b["title"] = "Key Takeaway"
+        if not str(b.get("text") or "").strip():
+            return None
+    elif btype == "example":
+        if not b.get("body"):
+            alt = b.get("content") or b.get("text") or b.get("description")
+            if isinstance(alt, str) and alt.strip():
+                b["body"] = alt.strip()
+        if not str(b.get("title") or "").strip():
+            b["title"] = "Worked Example"
+        if not str(b.get("body") or "").strip():
+            return None
+    elif btype in {"ordered_list", "unordered_list"}:
+        items = b.get("items")
+        if isinstance(items, list):
+            clean_items = [str(i).strip() for i in items if str(i).strip()]
+            if not clean_items:
+                return None
+            b["items"] = clean_items
+    elif btype == "comparison":
+        cols = b.get("columns")
+        if isinstance(cols, list):
+            norm_cols = []
+            for c in cols[:3]:
+                if not isinstance(c, dict):
+                    continue
+                heading = str(c.get("heading") or c.get("title") or "Perspective").strip()
+                body = str(c.get("body") or c.get("text") or c.get("content") or "").strip()
+                pts = [str(p).strip() for p in (c.get("points") or []) if str(p).strip()]
+                if not body and pts:
+                    body = pts[0]
+                if heading and body:
+                    norm_cols.append({"heading": heading, "body": body, "points": pts})
+            if len(norm_cols) >= 2:
+                b["columns"] = norm_cols
+            else:
+                return None
+    elif btype == "process_flow":
+        steps = b.get("steps")
+        if isinstance(steps, list):
+            norm_steps = []
+            for s in steps:
+                if isinstance(s, dict) and str(s.get("title") or "").strip():
+                    norm_steps.append(
+                        {
+                            "title": str(s["title"]).strip(),
+                            "detail": str(s.get("detail") or s.get("body") or "").strip() or None,
+                        }
+                    )
+                elif isinstance(s, str) and s.strip():
+                    norm_steps.append({"title": s.strip()})
+            if len(norm_steps) >= 2:
+                b["steps"] = norm_steps
+            else:
+                return None
+    elif btype == "grid":
+        if b.get("columns") not in (2, 3):
+            b["columns"] = 2
+        items = b.get("items")
+        if isinstance(items, list):
+            norm_items = []
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                t = str(it.get("title") or "").strip()
+                bd = str(it.get("body") or it.get("text") or it.get("content") or "").strip()
+                if t and bd:
+                    norm_items.append({"title": t, "body": bd, "tag": it.get("tag")})
+            if len(norm_items) >= 2:
+                b["items"] = norm_items
+            else:
+                return None
+    elif btype == "timeline":
+        events = b.get("events")
+        if isinstance(events, list):
+            norm_events = []
+            for ev in events:
+                if not isinstance(ev, dict):
+                    continue
+                m = str(ev.get("marker") or ev.get("date") or ev.get("step") or "").strip()
+                t = str(ev.get("title") or "").strip()
+                d = str(ev.get("detail") or ev.get("body") or ev.get("text") or "").strip()
+                if m and t and d:
+                    norm_events.append({"marker": m, "title": t, "detail": d})
+            if len(norm_events) >= 2:
+                b["events"] = norm_events
+            else:
+                return None
+
+    return b
 
 
 def _count_words(blocks: list[dict[str, Any]]) -> int:
@@ -232,14 +387,14 @@ def build_knowledge_graph(
         )
         user_prompt = (
             f"Topic: {topic}\nLanguage: {language}\nDifficulty: {difficulty}\n"
-            f"Verified Wikipedia context:\n{(wiki or {}).get('extract', '')[:2500]}"
+            f"Verified Wikipedia context:\n{(wiki or {}).get('extract', '')[:4000]}"
             f"{retry_hint}"
         )
         draft, model_used = await groq.complete_json(
             system_prompt=_SYSTEM_PROMPT,
             user_prompt=user_prompt,
             temperature=0.45,
-            max_tokens=4500,
+            max_tokens=8000,
         )
         return {"draft_payload": draft, "model_used": model_used, "attempt": attempt}
 
@@ -251,25 +406,53 @@ def build_knowledge_graph(
         if not isinstance(raw_pages, list) or len(raw_pages) != 10:
             return {"validation_error": "Expected exactly 10 pages."}
 
+        from pydantic import TypeAdapter
+        from app.schemas.models import ContentBlock
+
+        block_adapter = TypeAdapter(ContentBlock)
+
         normalized_pages: list[dict[str, Any]] = []
         subject = str(draft.get("subject") or "General Knowledge").strip() or "General Knowledge"
         palette = resolve_palette_for_subject(subject)
         for idx, page in enumerate(raw_pages):
             if not isinstance(page, dict):
                 return {"validation_error": f"Page {idx} is not an object."}
-            blocks = page.get("blocks") or []
-            wc = _count_words(blocks) if isinstance(blocks, list) else 20
-            design = dict(page.get("design") or {})
-            design.setdefault("palette", palette)
+            raw_blocks = page.get("blocks")
+            if not isinstance(raw_blocks, list):
+                return {"validation_error": f"Page {idx} blocks is not a list."}
+
+            valid_blocks: list[dict[str, Any]] = []
+            for rb in raw_blocks:
+                nb = _normalize_block(rb)
+                if nb is None:
+                    continue
+                try:
+                    validated_block = block_adapter.validate_python(nb)
+                    valid_blocks.append(validated_block.model_dump())
+                except ValidationError:
+                    continue
+
+            if not valid_blocks:
+                return {"validation_error": f"Page {idx} had no valid content blocks."}
+
+            wc = _count_words(valid_blocks)
+            raw_design = dict(page.get("design") or {})
+            design = {
+                "palette": raw_design.get("palette") if raw_design.get("palette") in _VALID_PALETTES else palette,
+                "composition": raw_design.get("composition") if raw_design.get("composition") in _VALID_COMPOSITIONS else "editorial",
+                "heading_scale": raw_design.get("heading_scale") if raw_design.get("heading_scale") in _VALID_HEADING_SCALES else ("large" if idx == 0 else "medium"),
+                "density": raw_design.get("density") if raw_design.get("density") in _VALID_DENSITIES else "balanced",
+                "accent_emphasis": raw_design.get("accent_emphasis") if raw_design.get("accent_emphasis") in _VALID_ACCENTS else "editorial",
+            }
             normalized_pages.append(
                 {
                     "page_index": idx,
                     "page_title": str(page.get("page_title") or f"Section {idx + 1}"),
                     "pedagogical_role": str(page.get("pedagogical_role") or _PEDAGOGICAL_ROLES[idx]),
                     "design": design,
-                    "blocks": blocks,
+                    "blocks": valid_blocks,
                     "word_count": wc,
-                    "estimated_read_seconds": max(15, round(wc / 3.4)),
+                    "estimated_read_seconds": max(20, round(wc / 3.4)),
                 }
             )
         candidate = {

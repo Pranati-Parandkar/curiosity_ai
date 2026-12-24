@@ -176,7 +176,7 @@ class CuriosityRepository:
                 "created_at": ts,
             }
             try:
-                col.insert_one(doc)
+                col.insert_one(dict(doc))
                 inserted.append(doc)
             except DuplicateKeyError:
                 continue
