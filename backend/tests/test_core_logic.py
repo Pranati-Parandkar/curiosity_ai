@@ -201,5 +201,29 @@ class ContractParityStaticTests(unittest.TestCase):
         self.assertEqual(selected[0].id, "fynix")
 
 
+class FeaturedTopicsTests(unittest.TestCase):
+    def test_featured_pool_has_18_distinct_curated_topics_without_generic_copy(self) -> None:
+        pool_path = BACKEND_ROOT / "app" / "core" / "featured_topics.py"
+        source = pool_path.read_text(encoding="utf-8")
+        self.assertNotIn("Explore key breakthroughs in", source)
+        for expected_id in ("black_holes", "attention_ai", "silk_road", "bayes_theorem", "time_dilation", "stoicism"):
+            self.assertIn(f'"{expected_id}"', source)
+
+        from app.core.featured_topics import FEATURED_TOPIC_POOL, build_featured_topics_response
+
+        self.assertEqual(len(FEATURED_TOPIC_POOL), 18)
+        resp = build_featured_topics_response(
+            language="en",
+            explicit_interests=["Physics"],
+            excluded_subjects=["History"],
+        )
+        items = resp["items"]
+        self.assertEqual(len(items), 6)
+        self.assertEqual(len({item["id"] for item in items}), 6)
+        self.assertTrue(all(item["subject"] != "History" for item in items))
+        self.assertTrue(len({item["illustration"] for item in items}) >= 3)
+        self.assertTrue(len({item["gradientClass"] for item in items}) >= 4)
+
+
 if __name__ == "__main__":
     unittest.main()
